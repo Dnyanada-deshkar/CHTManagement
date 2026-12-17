@@ -1,3 +1,4 @@
+using System.Text;
 using CHTManagement.Data;
 using CHTManagement.DTOs;
 using CHTManagement.Models;
@@ -14,11 +15,17 @@ namespace CHTManagement.Controllers
     public class TransportUtilizationController : ControllerBase
     {
         private const string VehicleDemandConfirmed = "Vehicle Demand Confirmed";
+        private const long MaxAttachmentBytes = 10 * 1024 * 1024;
+        private const long MaxRequestBytes = 22 * 1024 * 1024;
         private readonly ApplicationDbContext _context;
+        private readonly IWebHostEnvironment _environment;
 
-        public TransportUtilizationController(ApplicationDbContext context)
+        public TransportUtilizationController(
+            ApplicationDbContext context,
+            IWebHostEnvironment environment)
         {
             _context = context;
+            _environment = environment;
         }
 
         // GET: api/transport-utilization
@@ -65,6 +72,9 @@ namespace CHTManagement.Controllers
                 assignmentByIndent.TryGetValue(indent.IndentId, out var assignment);
                 utilizationByConfirmation.TryGetValue(vehicle.VehicleDemandConfirmationId, out var utilization);
 
+                var tallyFileExists = utilization != null && IsManagedAttachmentName(utilization.LoadedTallySheetReference);
+                var voucherFileExists = utilization != null && IsManagedAttachmentName(utilization.RTVoucherReference);
+
                 return new
                 {
                     vehicleDemandConfirmationId = vehicle.VehicleDemandConfirmationId,
@@ -92,8 +102,10 @@ namespace CHTManagement.Controllers
                         utilization.JourneyFrom,
                         utilization.JourneyTo,
                         utilization.StoresPersonnelLoadedDetails,
-                        utilization.LoadedTallySheetReference,
-                        utilization.RTVoucherReference,
+                        hasLoadedTallySheetFile = tallyFileExists,
+                        loadedTallySheetLegacyReference = tallyFileExists ? null : utilization.LoadedTallySheetReference,
+                        hasRTVoucherFile = voucherFileExists,
+                        rtVoucherLegacyReference = voucherFileExists ? null : utilization.RTVoucherReference,
                         utilization.TransportLeftDepotDateTime,
                         utilization.UtilizingUnitStation,
                         utilization.UtilizingOfficerRankNameDesignation,
@@ -125,11 +137,56 @@ namespace CHTManagement.Controllers
             return Ok(record);
         }
 
+        // GET: api/transport-utilization/12/attachment/loaded-tally-sheet
+        // Files are private: the authenticated API streams them from App_Data, never from wwwroot.
+        [HttpGet("{vehicleDemandConfirmationId:int}/attachment/{attachmentType}")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        public async Task<IActionResult> DownloadAttachment(
+            int vehicleDemandConfirmationId,
+            string attachmentType)
+        {
+            var record = await _context.TransportUtilizations
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.VehicleDemandConfirmationId == vehicleDemandConfirmationId);
+
+            if (record == null)
+                return NotFound(new { message = "Transport Utilization record was not found." });
+
+            var storedName = attachmentType.ToLowerInvariant() switch
+            {
+                "loaded-tally-sheet" => record.LoadedTallySheetReference,
+                "rt-voucher" => record.RTVoucherReference,
+                _ => null
+            };
+
+            if (!IsManagedAttachmentName(storedName))
+                return NotFound(new { message = "No uploaded file is available for this field." });
+
+            var safeName = Path.GetFileName(storedName!);
+            var fullPath = Path.Combine(GetAttachmentDirectory(), safeName);
+            if (!System.IO.File.Exists(fullPath))
+                return NotFound(new { message = "The uploaded file is missing from storage." });
+
+            var extension = Path.GetExtension(safeName).ToLowerInvariant();
+            var downloadName = attachmentType.Equals("rt-voucher", StringComparison.OrdinalIgnoreCase)
+                ? $"RT-Voucher-{vehicleDemandConfirmationId}{extension}"
+                : $"Loaded-Tally-Sheet-{vehicleDemandConfirmationId}{extension}";
+
+            return PhysicalFile(
+                fullPath,
+                GetContentType(extension),
+                downloadName,
+                enableRangeProcessing: true);
+        }
+
         // POST: api/transport-utilization/12
+        // Multipart/form-data is used so both supporting documents can be uploaded with Part II.
         [HttpPost("{vehicleDemandConfirmationId:int}")]
+        [RequestSizeLimit(MaxRequestBytes)]
+        [RequestFormLimits(MultipartBodyLengthLimit = MaxRequestBytes)]
         public async Task<IActionResult> Create(
             int vehicleDemandConfirmationId,
-            [FromBody] SaveTransportUtilizationRequest request)
+            [FromForm] SaveTransportUtilizationRequest request)
         {
             if (!ModelState.IsValid)
                 return ValidationProblem(ModelState);
@@ -154,49 +211,79 @@ namespace CHTManagement.Controllers
             if (validationMessage != null)
                 return BadRequest(new { message = validationMessage });
 
-            var record = new TransportUtilization
+            var tallyResult = await ReadAndValidateUploadAsync(request.LoadedTallySheetFile, "Loaded Tally Sheet");
+            if (tallyResult.Error != null)
+                return BadRequest(new { message = tallyResult.Error });
+
+            var voucherResult = await ReadAndValidateUploadAsync(request.RTVoucherFile, "R&T Voucher");
+            if (voucherResult.Error != null)
+                return BadRequest(new { message = voucherResult.Error });
+
+            string? savedTallyName = null;
+            string? savedVoucherName = null;
+
+            try
             {
-                VehicleDemandConfirmationId = vehicle.VehicleDemandConfirmationId,
-                VehicleRegistrationNumber = vehicle.VehicleNumber,
-                DriverName = vehicle.DriverName,
-                DriverRegistrationNumber = vehicle.LicenseNumber,
-                TransportReceivedDateTime = request.TransportReceivedDateTime!.Value,
-                TransportReceivedNumber = Clean(request.TransportReceivedNumber),
-                JourneyFrom = request.JourneyFrom!.Trim(),
-                JourneyTo = request.JourneyTo!.Trim(),
-                StoresPersonnelLoadedDetails = request.StoresPersonnelLoadedDetails!.Trim(),
-                LoadedTallySheetReference = Clean(request.LoadedTallySheetReference),
-                RTVoucherReference = Clean(request.RTVoucherReference),
-                TransportLeftDepotDateTime = request.TransportLeftDepotDateTime!.Value,
-                UtilizingUnitStation = request.UtilizingUnitStation!.Trim(),
-                UtilizingOfficerRankNameDesignation = request.UtilizingOfficerRankNameDesignation!.Trim(),
-                UtilizingOfficerDate = request.UtilizingOfficerDate!.Value.Date,
-                LoadingSupervisedBy = request.LoadingSupervisedBy!.Trim(),
-                DriverSignatureObtained = request.DriverSignatureObtained,
-                CreatedBy = User.Identity?.Name,
-                CreatedAt = DateTime.Now
-            };
+                if (tallyResult.Upload != null)
+                    savedTallyName = await SaveUploadAsync(tallyResult.Upload);
 
-            _context.TransportUtilizations.Add(record);
-            await _context.SaveChangesAsync();
+                if (voucherResult.Upload != null)
+                    savedVoucherName = await SaveUploadAsync(voucherResult.Upload);
 
-            return CreatedAtAction(
-                nameof(GetByVehicleConfirmation),
-                new { vehicleDemandConfirmationId },
-                new
+                var record = new TransportUtilization
                 {
-                    message = "Transport Utilization Part II saved successfully.",
-                    record.TransportUtilizationId,
-                    record.VehicleDemandConfirmationId,
-                    record.CreatedAt
-                });
+                    VehicleDemandConfirmationId = vehicle.VehicleDemandConfirmationId,
+                    VehicleRegistrationNumber = vehicle.VehicleNumber,
+                    DriverName = vehicle.DriverName,
+                    DriverRegistrationNumber = vehicle.LicenseNumber,
+                    TransportReceivedDateTime = request.TransportReceivedDateTime!.Value,
+                    TransportReceivedNumber = Clean(request.TransportReceivedNumber),
+                    JourneyFrom = request.JourneyFrom!.Trim(),
+                    JourneyTo = request.JourneyTo!.Trim(),
+                    StoresPersonnelLoadedDetails = request.StoresPersonnelLoadedDetails!.Trim(),
+                    // These existing nullable columns now store generated private file names, not free-text references.
+                    LoadedTallySheetReference = savedTallyName,
+                    RTVoucherReference = savedVoucherName,
+                    TransportLeftDepotDateTime = request.TransportLeftDepotDateTime!.Value,
+                    UtilizingUnitStation = request.UtilizingUnitStation!.Trim(),
+                    UtilizingOfficerRankNameDesignation = request.UtilizingOfficerRankNameDesignation!.Trim(),
+                    UtilizingOfficerDate = request.UtilizingOfficerDate!.Value.Date,
+                    LoadingSupervisedBy = request.LoadingSupervisedBy!.Trim(),
+                    DriverSignatureObtained = request.DriverSignatureObtained,
+                    CreatedBy = User.Identity?.Name,
+                    CreatedAt = DateTime.Now
+                };
+
+                _context.TransportUtilizations.Add(record);
+                await _context.SaveChangesAsync();
+
+                return CreatedAtAction(
+                    nameof(GetByVehicleConfirmation),
+                    new { vehicleDemandConfirmationId },
+                    new
+                    {
+                        message = "Transport Utilization Part II saved successfully.",
+                        record.TransportUtilizationId,
+                        record.VehicleDemandConfirmationId,
+                        record.CreatedAt
+                    });
+            }
+            catch
+            {
+                TryDeleteStoredFile(savedTallyName);
+                TryDeleteStoredFile(savedVoucherName);
+                throw;
+            }
         }
 
         // PUT: api/transport-utilization/12
+        // When no new file is selected, the existing attachment is retained.
         [HttpPut("{vehicleDemandConfirmationId:int}")]
+        [RequestSizeLimit(MaxRequestBytes)]
+        [RequestFormLimits(MultipartBodyLengthLimit = MaxRequestBytes)]
         public async Task<IActionResult> Update(
             int vehicleDemandConfirmationId,
-            [FromBody] SaveTransportUtilizationRequest request)
+            [FromForm] SaveTransportUtilizationRequest request)
         {
             if (!ModelState.IsValid)
                 return ValidationProblem(ModelState);
@@ -211,23 +298,59 @@ namespace CHTManagement.Controllers
             if (validationMessage != null)
                 return BadRequest(new { message = validationMessage });
 
-            record.TransportReceivedDateTime = request.TransportReceivedDateTime!.Value;
-            record.TransportReceivedNumber = Clean(request.TransportReceivedNumber);
-            record.JourneyFrom = request.JourneyFrom!.Trim();
-            record.JourneyTo = request.JourneyTo!.Trim();
-            record.StoresPersonnelLoadedDetails = request.StoresPersonnelLoadedDetails!.Trim();
-            record.LoadedTallySheetReference = Clean(request.LoadedTallySheetReference);
-            record.RTVoucherReference = Clean(request.RTVoucherReference);
-            record.TransportLeftDepotDateTime = request.TransportLeftDepotDateTime!.Value;
-            record.UtilizingUnitStation = request.UtilizingUnitStation!.Trim();
-            record.UtilizingOfficerRankNameDesignation = request.UtilizingOfficerRankNameDesignation!.Trim();
-            record.UtilizingOfficerDate = request.UtilizingOfficerDate!.Value.Date;
-            record.LoadingSupervisedBy = request.LoadingSupervisedBy!.Trim();
-            record.DriverSignatureObtained = request.DriverSignatureObtained;
-            record.UpdatedBy = User.Identity?.Name;
-            record.UpdatedAt = DateTime.Now;
+            var tallyResult = await ReadAndValidateUploadAsync(request.LoadedTallySheetFile, "Loaded Tally Sheet");
+            if (tallyResult.Error != null)
+                return BadRequest(new { message = tallyResult.Error });
 
-            await _context.SaveChangesAsync();
+            var voucherResult = await ReadAndValidateUploadAsync(request.RTVoucherFile, "R&T Voucher");
+            if (voucherResult.Error != null)
+                return BadRequest(new { message = voucherResult.Error });
+
+            var oldTallyName = record.LoadedTallySheetReference;
+            var oldVoucherName = record.RTVoucherReference;
+            string? newTallyName = null;
+            string? newVoucherName = null;
+
+            try
+            {
+                if (tallyResult.Upload != null)
+                    newTallyName = await SaveUploadAsync(tallyResult.Upload);
+
+                if (voucherResult.Upload != null)
+                    newVoucherName = await SaveUploadAsync(voucherResult.Upload);
+
+                record.TransportReceivedDateTime = request.TransportReceivedDateTime!.Value;
+                record.TransportReceivedNumber = Clean(request.TransportReceivedNumber);
+                record.JourneyFrom = request.JourneyFrom!.Trim();
+                record.JourneyTo = request.JourneyTo!.Trim();
+                record.StoresPersonnelLoadedDetails = request.StoresPersonnelLoadedDetails!.Trim();
+                if (newTallyName != null)
+                    record.LoadedTallySheetReference = newTallyName;
+                if (newVoucherName != null)
+                    record.RTVoucherReference = newVoucherName;
+                record.TransportLeftDepotDateTime = request.TransportLeftDepotDateTime!.Value;
+                record.UtilizingUnitStation = request.UtilizingUnitStation!.Trim();
+                record.UtilizingOfficerRankNameDesignation = request.UtilizingOfficerRankNameDesignation!.Trim();
+                record.UtilizingOfficerDate = request.UtilizingOfficerDate!.Value.Date;
+                record.LoadingSupervisedBy = request.LoadingSupervisedBy!.Trim();
+                record.DriverSignatureObtained = request.DriverSignatureObtained;
+                record.UpdatedBy = User.Identity?.Name;
+                record.UpdatedAt = DateTime.Now;
+
+                await _context.SaveChangesAsync();
+            }
+            catch
+            {
+                TryDeleteStoredFile(newTallyName);
+                TryDeleteStoredFile(newVoucherName);
+                throw;
+            }
+
+            // Delete replaced files only after the database has safely saved the new file names.
+            if (newTallyName != null && !string.Equals(oldTallyName, newTallyName, StringComparison.Ordinal))
+                TryDeleteStoredFile(oldTallyName);
+            if (newVoucherName != null && !string.Equals(oldVoucherName, newVoucherName, StringComparison.Ordinal))
+                TryDeleteStoredFile(oldVoucherName);
 
             return Ok(new
             {
@@ -262,7 +385,103 @@ namespace CHTManagement.Controllers
             return null;
         }
 
+        private static async Task<(UploadedDocument? Upload, string? Error)> ReadAndValidateUploadAsync(
+            IFormFile? file,
+            string fieldLabel)
+        {
+            if (file == null || file.Length == 0)
+                return (null, null);
+
+            if (file.Length > MaxAttachmentBytes)
+                return (null, $"{fieldLabel} file must be 10 MB or smaller.");
+
+            await using var input = file.OpenReadStream();
+            using var memory = new MemoryStream();
+            await input.CopyToAsync(memory);
+            var bytes = memory.ToArray();
+
+            var detected = DetectFileType(bytes);
+            if (detected == null)
+                return (null, $"{fieldLabel} must be a valid PDF, JPEG, PNG or WebP file/photo.");
+
+            return (new UploadedDocument(bytes, detected.Value.Extension, detected.Value.ContentType), null);
+        }
+
+        private static (string Extension, string ContentType)? DetectFileType(byte[] bytes)
+        {
+            if (bytes.Length >= 5 && Encoding.ASCII.GetString(bytes, 0, 5) == "%PDF-")
+                return (".pdf", "application/pdf");
+
+            if (bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF)
+                return (".jpg", "image/jpeg");
+
+            if (bytes.Length >= 8 &&
+                bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47 &&
+                bytes[4] == 0x0D && bytes[5] == 0x0A && bytes[6] == 0x1A && bytes[7] == 0x0A)
+                return (".png", "image/png");
+
+            if (bytes.Length >= 12 &&
+                bytes[0] == (byte)'R' && bytes[1] == (byte)'I' && bytes[2] == (byte)'F' && bytes[3] == (byte)'F' &&
+                bytes[8] == (byte)'W' && bytes[9] == (byte)'E' && bytes[10] == (byte)'B' && bytes[11] == (byte)'P')
+                return (".webp", "image/webp");
+
+            return null;
+        }
+
+        private async Task<string> SaveUploadAsync(UploadedDocument upload)
+        {
+            var directory = GetAttachmentDirectory();
+            Directory.CreateDirectory(directory);
+            var fileName = $"{Guid.NewGuid():N}{upload.Extension}";
+            var fullPath = Path.Combine(directory, fileName);
+            await System.IO.File.WriteAllBytesAsync(fullPath, upload.Bytes);
+            return fileName;
+        }
+
+        private string GetAttachmentDirectory()
+            => Path.Combine(_environment.ContentRootPath, "App_Data", "TransportUtilizationDocuments");
+
+        private static bool IsManagedAttachmentName(string? fileName)
+        {
+            if (string.IsNullOrWhiteSpace(fileName) || fileName != Path.GetFileName(fileName))
+                return false;
+
+            var extension = Path.GetExtension(fileName).ToLowerInvariant();
+            if (extension is not ".pdf" and not ".jpg" and not ".png" and not ".webp")
+                return false;
+
+            return Guid.TryParseExact(Path.GetFileNameWithoutExtension(fileName), "N", out _);
+        }
+
+        private static string GetContentType(string extension) => extension.ToLowerInvariant() switch
+        {
+            ".pdf" => "application/pdf",
+            ".jpg" => "image/jpeg",
+            ".png" => "image/png",
+            ".webp" => "image/webp",
+            _ => "application/octet-stream"
+        };
+
+        private void TryDeleteStoredFile(string? fileName)
+        {
+            if (!IsManagedAttachmentName(fileName))
+                return;
+
+            try
+            {
+                var path = Path.Combine(GetAttachmentDirectory(), Path.GetFileName(fileName!));
+                if (System.IO.File.Exists(path))
+                    System.IO.File.Delete(path);
+            }
+            catch
+            {
+                // Do not hide the original database or upload error if file cleanup fails.
+            }
+        }
+
         private static string? Clean(string? value)
             => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+        private sealed record UploadedDocument(byte[] Bytes, string Extension, string ContentType);
     }
 }

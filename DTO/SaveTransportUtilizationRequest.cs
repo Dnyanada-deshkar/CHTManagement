@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Http;
 
 namespace CHTManagement.DTOs
 {
@@ -19,11 +20,9 @@ namespace CHTManagement.DTOs
         [Required]
         public string? StoresPersonnelLoadedDetails { get; set; }
 
-        [MaxLength(150)]
-        public string? LoadedTallySheetReference { get; set; }
-
-        [MaxLength(150)]
-        public string? RTVoucherReference { get; set; }
+        // Optional scanned document/photo uploads. Each file is validated by signature on the server.
+        public IFormFile? LoadedTallySheetFile { get; set; }
+        public IFormFile? RTVoucherFile { get; set; }
 
         [Required]
         public DateTime? TransportLeftDepotDateTime { get; set; }

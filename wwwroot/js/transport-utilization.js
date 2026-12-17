@@ -30,7 +30,15 @@ if (!token) {
     document.getElementById("refreshButton").addEventListener("click", loadRecords);
     document.getElementById("closeModalButton").addEventListener("click", closeModal);
     document.getElementById("cancelButton").addEventListener("click", closeModal);
-    modal.addEventListener("click", event => { if (event.target === modal) closeModal(); });
+    modal.addEventListener("click", event => {
+        const attachmentButton = event.target.closest("[data-attachment]");
+        if (attachmentButton) {
+            event.preventDefault();
+            downloadAttachment(attachmentButton.dataset.attachment);
+            return;
+        }
+        if (event.target === modal) closeModal();
+    });
     form.addEventListener("submit", saveRecord);
     searchInput.addEventListener("input", renderTable);
     statusFilter.addEventListener("change", renderTable);
@@ -40,7 +48,10 @@ if (!token) {
 
 async function apiRequest(url, options = {}) {
     const headers = { ...(options.headers || {}), Authorization: `Bearer ${token}` };
-    if (options.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+    // Let the browser set the multipart boundary for FormData uploads.
+    if (options.body && !(options.body instanceof FormData) && !headers["Content-Type"]) {
+        headers["Content-Type"] = "application/json";
+    }
     const response = await fetch(url, { ...options, headers });
     if (response.status === 401) {
         sessionStorage.clear();
@@ -110,7 +121,14 @@ function renderTable() {
                 <td>${escapeHtml(row.driverName || "—")}</td>
                 <td>${journey}</td>
                 <td><span class="tu-status ${complete ? "complete" : "pending"}">${complete ? "Utilization recorded" : "Awaiting utilization"}</span></td>
-                <td><button type="button" class="tu-action-button ${complete ? "" : "primary"}" data-action="${complete ? "edit" : "add"}" data-id="${row.vehicleDemandConfirmationId}">${complete ? "View / Edit" : "Complete Part II"}</button></td>
+                <td>
+                    ${complete ? `
+                        <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+                            <button type="button" class="tu-action-button" data-action="edit" data-id="${row.vehicleDemandConfirmationId}">View / Edit</button>
+                            <button type="button" class="tu-action-button primary" data-action="print" data-id="${row.vehicleDemandConfirmationId}">Print Form</button>
+                        </div>` : `
+                        <button type="button" class="tu-action-button primary" data-action="add" data-id="${row.vehicleDemandConfirmationId}">Complete Part II</button>`}
+                </td>
             </tr>`;
     }).join("");
 
@@ -123,7 +141,126 @@ function handleTableAction(event) {
     const id = Number(button.dataset.id);
     const row = rows.find(x => Number(x.vehicleDemandConfirmationId) === id);
     if (!row) return;
+
+    if (button.dataset.action === "print") {
+        if (!row.hasTransportUtilization || !row.utilization) {
+            showPageMessage("Complete and save Transport Utilization Part II before printing.", "warning");
+            return;
+        }
+        printTransportUtilization(row);
+        return;
+    }
+
     openModal(row);
+}
+
+function printTransportUtilization(row) {
+    const record = row.utilization;
+    const printWindow = window.open("", "_blank");
+
+    if (!printWindow) {
+        showPageMessage("The print window was blocked. Allow pop-ups for localhost and select Print Form again.", "warning");
+        return;
+    }
+
+    const fieldRow = (label, value) => `
+        <tr>
+            <th>${escapeHtml(label)}</th>
+            <td>${escapeHtml(value === null || value === undefined || value === "" ? "—" : value)}</td>
+        </tr>`;
+
+    const formatPrintDateTime = value => {
+        if (!value) return "—";
+        const date = new Date(value);
+        return Number.isNaN(date.getTime())
+            ? String(value)
+            : date.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+    };
+
+    const attachmentValue = (hasFile, legacyReference) => {
+        if (hasFile) return "Uploaded (supporting document on record)";
+        if (legacyReference) return legacyReference;
+        return "Not provided";
+    };
+
+    const driverAndRegistration = [row.driverName, row.driverRegistrationNumber]
+        .filter(Boolean).join(" — ") || "—";
+
+    const formHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Transport Utilization — Part II — ${escapeHtml(row.indentNumber || row.logReference)}</title>
+    <style>
+        @page { size: A4; margin: 16mm; }
+        * { box-sizing: border-box; }
+        body { margin: 0; color: #202820; font-family: Arial, Helvetica, sans-serif; font-size: 11pt; }
+        .document { width: 100%; max-width: 190mm; margin: 0 auto; }
+        h1 { margin: 0 0 5px; text-align: center; font-size: 17pt; letter-spacing: .2px; }
+        .subtitle { margin: 0 0 18px; text-align: center; font-size: 10pt; color: #4f5d50; }
+        .reference { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 14px; padding: 9px 11px; background: #f2f5f0; border: 1px solid #d6dfd4; font-size: 9.5pt; }
+        table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+        th, td { border: 1px solid #7c887d; padding: 9px 10px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+        th { width: 37%; background: #f2f5f0; font-weight: 700; }
+        td { white-space: pre-wrap; }
+        .section { margin: 16px 0 7px; font-size: 10pt; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
+        .certification { margin-top: 18px; padding-top: 12px; border-top: 1px solid #7c887d; line-height: 1.6; }
+        .signature-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 34px; margin-top: 34px; }
+        .signature { padding-top: 7px; border-top: 1px solid #455047; text-align: center; font-size: 9pt; }
+        .print-note { margin-top: 14px; font-size: 8.5pt; color: #5c665e; }
+        @media print { body { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
+    </style>
+</head>
+<body>
+    <main class="document">
+        <h1>FORM FOR HIRING OF CIVIL TRANSPORT</h1>
+        <p class="subtitle">PART II — To be Completed by Depot Unit Utilizing Transport</p>
+        <div class="reference">
+            <span><strong>Log Reference:</strong> ${escapeHtml(row.logReference)}</span>
+            <span><strong>Indent Number:</strong> ${escapeHtml(row.indentNumber || "—")}</span>
+        </div>
+
+        <div class="section">Vehicle and receipt details</div>
+        <table>
+            ${fieldRow("1. Registration No. of Vehicle", row.vehicleRegistrationNumber)}
+            ${fieldRow("2. Driver’s Name & Registration No.", driverAndRegistration)}
+            ${fieldRow("3. Time & Date Transport Received", formatPrintDateTime(record.transportReceivedDateTime))}
+            ${fieldRow("Transport Received No.", record.transportReceivedNumber)}
+            ${fieldRow("4. Details of Journey — From", record.journeyFrom)}
+            ${fieldRow("Details of Journey — To", record.journeyTo)}
+            ${fieldRow("5. Details of Stores/Personnel Loaded", record.storesPersonnelLoadedDetails)}
+            ${fieldRow("6(a). Reference of Loaded Tally Sheet", attachmentValue(record.hasLoadedTallySheetFile, record.loadedTallySheetLegacyReference))}
+            ${fieldRow("6(b). R&T Voucher", attachmentValue(record.hasRTVoucherFile, record.rtVoucherLegacyReference))}
+            ${fieldRow("7. Time & Date Transport Left Depot", formatPrintDateTime(record.transportLeftDepotDateTime))}
+        </table>
+
+        <div class="section">Depot unit certification</div>
+        <table>
+            ${fieldRow("Station C/o 56 APO", record.utilizingUnitStation)}
+            ${fieldRow("Rank, Name & Designation of Officer", record.utilizingOfficerRankNameDesignation)}
+            ${fieldRow("Date", formatPrintDateTime(record.utilizingOfficerDate))}
+            ${fieldRow("Certified that the vehicle has been loaded under the supervision of", record.loadingSupervisedBy)}
+            ${fieldRow("Driver’s Signature on Source Form", record.driverSignatureObtained ? "Obtained on the source form" : "Not recorded")}
+        </table>
+
+        <div class="signature-grid">
+            <div class="signature">Rank, Name & Designation of Officer</div>
+            <div class="signature">Driver’s Signature</div>
+        </div>
+        <p class="print-note">This printout reproduces the saved Transport Utilization Part II details. Uploaded supporting documents are recorded as uploaded and remain available through the application’s View / Download controls.</p>
+    </main>
+    <script>
+        window.addEventListener("load", function () {
+            setTimeout(function () { window.print(); }, 250);
+        });
+    </script>
+</body>
+</html>`;
+
+    printWindow.document.open();
+    printWindow.document.write(formHtml);
+    printWindow.document.close();
 }
 
 function openModal(row) {
@@ -141,8 +278,20 @@ function openModal(row) {
     document.getElementById("journeyFrom").value = record.journeyFrom || row.fromLocation || "";
     document.getElementById("journeyTo").value = record.journeyTo || row.destination || "";
     document.getElementById("storesPersonnelLoadedDetails").value = record.storesPersonnelLoadedDetails || "";
-    document.getElementById("loadedTallySheetReference").value = record.loadedTallySheetReference || "";
-    document.getElementById("rtVoucherReference").value = record.rtVoucherReference || "";
+    renderExistingAttachment(
+        "loadedTallySheetCurrent",
+        Boolean(record.hasLoadedTallySheetFile),
+        record.loadedTallySheetLegacyReference,
+        "loaded-tally-sheet",
+        "Loaded Tally Sheet"
+    );
+    renderExistingAttachment(
+        "rtVoucherCurrent",
+        Boolean(record.hasRTVoucherFile),
+        record.rtVoucherLegacyReference,
+        "rt-voucher",
+        "R&T Voucher"
+    );
     document.getElementById("transportLeftDepotDateTime").value = toDateTimeLocal(record.transportLeftDepotDateTime);
     document.getElementById("utilizingUnitStation").value = record.utilizingUnitStation || "";
     document.getElementById("utilizingOfficerRankNameDesignation").value = record.utilizingOfficerRankNameDesignation || "";
@@ -195,14 +344,21 @@ async function saveRecord(event) {
         return;
     }
 
+    const tallySheetFile = document.getElementById("loadedTallySheetFile").files[0] || null;
+    const rtVoucherFile = document.getElementById("rtVoucherFile").files[0] || null;
+    for (const [file, label] of [[tallySheetFile, "Loaded Tally Sheet"], [rtVoucherFile, "R&T Voucher"]]) {
+        if (file && file.size > 10 * 1024 * 1024) {
+            showModalMessage(`${label} file must be 10 MB or smaller.`, "error");
+            return;
+        }
+    }
+
     const payload = {
         transportReceivedDateTime: received,
         transportReceivedNumber: nullable("transportReceivedNumber"),
         journeyFrom: value("journeyFrom").trim(),
         journeyTo: value("journeyTo").trim(),
         storesPersonnelLoadedDetails: value("storesPersonnelLoadedDetails").trim(),
-        loadedTallySheetReference: nullable("loadedTallySheetReference"),
-        rtVoucherReference: nullable("rtVoucherReference"),
         transportLeftDepotDateTime: left,
         utilizingUnitStation: value("utilizingUnitStation").trim(),
         utilizingOfficerRankNameDesignation: value("utilizingOfficerRankNameDesignation").trim(),
@@ -211,13 +367,24 @@ async function saveRecord(event) {
         driverSignatureObtained: true
     };
 
+    // Multipart request: metadata plus optional tally-sheet and R&T voucher files.
+    const formData = new FormData();
+    for (const [key, item] of Object.entries(payload)) {
+        if (item !== null && item !== undefined) {
+            const formKey = key.charAt(0).toUpperCase() + key.slice(1);
+            formData.append(formKey, String(item));
+        }
+    }
+    if (tallySheetFile) formData.append("LoadedTallySheetFile", tallySheetFile);
+    if (rtVoucherFile) formData.append("RTVoucherFile", rtVoucherFile);
+
     setSaving(true);
     try {
         const isUpdate = Boolean(selectedRow.hasTransportUtilization);
         const url = `${TRANSPORT_UTILIZATION_API}/${selectedRow.vehicleDemandConfirmationId}`;
         const response = await apiRequest(url, {
             method: isUpdate ? "PUT" : "POST",
-            body: JSON.stringify(payload)
+            body: formData
         });
         if (!response) return;
         if (!response.ok) throw new Error(await getErrorMessage(response));
@@ -230,6 +397,58 @@ async function saveRecord(event) {
         showModalMessage(error.message || "Unable to save Transport Utilization.", "error");
     } finally {
         setSaving(false);
+    }
+}
+
+
+function renderExistingAttachment(containerId, hasFile, legacyReference, attachmentType, label) {
+    const container = document.getElementById(containerId);
+    if (hasFile) {
+        container.innerHTML = `
+            <span>${escapeHtml(label)} already uploaded.</span>
+            <button type="button" class="tu-attachment-download" data-attachment="${attachmentType}">
+                View / Download current file
+            </button>
+            <span>Choose a new file above to replace it.</span>`;
+        return;
+    }
+
+    if (legacyReference) {
+        container.innerHTML = `<span>Previous text reference retained: ${escapeHtml(legacyReference)}. Upload a file above to replace it.</span>`;
+        return;
+    }
+
+    container.textContent = "No file uploaded yet. This upload is optional.";
+}
+
+async function downloadAttachment(attachmentType) {
+    if (!selectedRow) return;
+    clearModalMessage();
+    try {
+        const id = selectedRow.vehicleDemandConfirmationId;
+        const response = await apiRequest(`${TRANSPORT_UTILIZATION_API}/${id}/attachment/${attachmentType}`);
+        if (!response) return;
+        if (!response.ok) throw new Error(await getErrorMessage(response));
+
+        const blob = await response.blob();
+        const extensionByType = {
+            "application/pdf": ".pdf",
+            "image/jpeg": ".jpg",
+            "image/png": ".png",
+            "image/webp": ".webp"
+        };
+        const extension = extensionByType[blob.type] || "";
+        const prefix = attachmentType === "rt-voucher" ? "RT-Voucher" : "Loaded-Tally-Sheet";
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = objectUrl;
+        link.download = `${prefix}-${id}${extension}`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
+    } catch (error) {
+        showModalMessage(error.message || "Unable to download the attachment.", "error");
     }
 }
 

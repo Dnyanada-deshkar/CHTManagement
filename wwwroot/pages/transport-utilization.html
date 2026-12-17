@@ -158,12 +158,16 @@
                             <textarea id="storesPersonnelLoadedDetails" rows="3" required></textarea>
                         </div>
                         <div class="indent-field">
-                            <label for="loadedTallySheetReference">6(a). Reference of Loaded Tally Sheet</label>
-                            <input id="loadedTallySheetReference" type="text" maxlength="150">
+                            <label for="loadedTallySheetFile">6(a). Reference of Loaded Tally Sheet — Upload file/photo</label>
+                            <input id="loadedTallySheetFile" class="tu-file-input" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp">
+                            <small class="tu-help tu-file-help">Accepted: PDF, JPG, PNG or WebP. Maximum 10 MB.</small>
+                            <div id="loadedTallySheetCurrent" class="tu-existing-attachment" aria-live="polite"></div>
                         </div>
                         <div class="indent-field">
-                            <label for="rtVoucherReference">6(b). R&amp;T Voucher</label>
-                            <input id="rtVoucherReference" type="text" maxlength="150">
+                            <label for="rtVoucherFile">6(b). R&amp;T Voucher — Upload file/photo</label>
+                            <input id="rtVoucherFile" class="tu-file-input" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp">
+                            <small class="tu-help tu-file-help">Accepted: PDF, JPG, PNG or WebP. Maximum 10 MB.</small>
+                            <div id="rtVoucherCurrent" class="tu-existing-attachment" aria-live="polite"></div>
                         </div>
                         <div class="indent-field">
                             <label for="transportLeftDepotDateTime">7. Time &amp; Date Transport Left Depot <span class="required-mark">*</span></label>

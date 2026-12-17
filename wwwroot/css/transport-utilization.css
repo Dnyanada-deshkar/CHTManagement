@@ -48,3 +48,11 @@
 .tu-form-footer button:disabled{opacity:.65;cursor:wait}
 @media(max-width:800px){.tu-stat-grid{grid-template-columns:1fr 1fr}.tu-source-summary{grid-template-columns:1fr 1fr}.tu-modal{padding:18px}}
 @media(max-width:560px){.tu-stat-grid,.tu-source-summary{grid-template-columns:1fr}.tu-toolbar{align-items:stretch;flex-direction:column;padding:0 16px 15px}.tu-toolbar input,.tu-toolbar select{width:100%}.tu-list-heading{padding:18px 16px 0}.tu-form-footer{align-items:stretch;flex-direction:column}.tu-form-footer>div{width:100%}.tu-form-footer button{flex:1}}
+
+/* Supporting-document upload controls (6a and 6b). */
+.tu-file-input{width:100%;min-height:44px;padding:8px 10px;border:1px dashed #b9c8b8;border-radius:7px;background:#fbfcf9;color:var(--text-dark);font:inherit;font-size:12px}
+.tu-file-input::file-selector-button{margin-right:12px;padding:8px 12px;border:1px solid #cbd8cb;border-radius:6px;background:#edf3eb;color:#31533a;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.tu-file-help{margin-left:0}
+.tu-existing-attachment{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;color:var(--text-medium);font-size:11px;line-height:1.5}
+.tu-attachment-download{padding:5px 9px;border:1px solid #cbd8cb;border-radius:6px;background:#fff;color:#31533a;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.tu-attachment-download:hover{background:#f0f5ef}
