@@ -60,14 +60,12 @@ namespace CHTManagement.Controllers
 
             if (string.IsNullOrWhiteSpace(request.UnitName) ||
                 string.IsNullOrWhiteSpace(request.UserDetails) ||
-                string.IsNullOrWhiteSpace(request.IndentNumber) ||
                 !request.IndentDate.HasValue ||
                 !request.RequiredDateTime.HasValue ||
                 request.VehicleQuantity.GetValueOrDefault() < 1 ||
                 request.VehicleId.GetValueOrDefault() < 1 ||
                 request.WhereRequiredLocationId.GetValueOrDefault() < 1 ||
                 string.IsNullOrWhiteSpace(request.TypeOfLoad) ||
-                string.IsNullOrWhiteSpace(request.DurationOfEmployment) ||
                 string.IsNullOrWhiteSpace(request.ExactNatureOfDutyWithAuthority))
             {
                 return BadRequest(new
@@ -75,8 +73,6 @@ namespace CHTManagement.Controllers
                     message = "Please complete all mandatory Part I transport requirement fields, including Type of Load."
                 });
             }
-
-            var normalizedIndentNumber = request.IndentNumber.Trim();
 
             int vehicleId = request.VehicleId.Value;
             int locationId = request.WhereRequiredLocationId.Value;
@@ -97,14 +93,14 @@ namespace CHTManagement.Controllers
             {
                 UnitName = request.UnitName.Trim(),
                 UserDetails = request.UserDetails.Trim(),
-                IndentNumber = normalizedIndentNumber,
+                IndentNumber = string.IsNullOrWhiteSpace(request.IndentNumber) ? null : request.IndentNumber.Trim(),
                 IndentDate = request.IndentDate,
                 RequiredDateTime = request.RequiredDateTime,
                 VehicleQuantity = request.VehicleQuantity,
                 VehicleId = vehicleId,
                 TypeOfLoad = request.TypeOfLoad.Trim(),
                 WhereRequiredLocationId = locationId,
-                DurationOfEmployment = request.DurationOfEmployment.Trim(),
+                DurationOfEmployment = string.IsNullOrWhiteSpace(request.DurationOfEmployment) ? null : request.DurationOfEmployment.Trim(),
                 Destination = request.Destination?.Trim(),
                 OneWayDistance = request.OneWayDistance,
                 ViaRoute = request.ViaRoute?.Trim(),

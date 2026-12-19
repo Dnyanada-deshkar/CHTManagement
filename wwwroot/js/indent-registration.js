@@ -78,7 +78,7 @@ async function loadVehicles() {
         }
 
         if (activeVehicles.length === 0) {
-            showMessage("No active vehicle types found. Add/activate a vehicle type in Vehicle Master before registering an indent.", "warning");
+            showMessage("No active vehicle types found. Add/activate a vehicle type in Vehicle Master before registering a demand.", "warning");
         }
     } catch (error) {
         vehicleSelect.innerHTML = '<option value="">Unable to load vehicles</option>';
@@ -105,7 +105,7 @@ async function loadLocations() {
         }
 
         if (activeLocations.length === 0) {
-            showMessage("No active locations found. Add/activate a location in Location Master before registering an indent.", "warning");
+            showMessage("No active locations found. Add/activate a location in Location Master before registering a demand.", "warning");
         }
     } catch (error) {
         locationSelect.innerHTML = '<option value="">Unable to load locations</option>';
@@ -138,21 +138,19 @@ async function submitIndent(event) {
     }
 
     if (!indentDate || !requiredDateTime) {
-        showMessage("Enter both the indent date and the required date/time.", "error");
+        showMessage("Enter both the demand date and the required date/time.", "error");
         return;
     }
 
     const payload = {
         unitName: valueOf("unitName").trim(),
         userDetails: valueOf("userDetails").trim(),
-        indentNumber: valueOf("indentNumber").trim(),
         indentDate,
         requiredDateTime,
         vehicleQuantity,
         vehicleId,
         typeOfLoad,
         whereRequiredLocationId: locationId,
-        durationOfEmployment: valueOf("durationOfEmployment").trim(),
         destination: nullableText("destination"),
         oneWayDistance: valueOf("oneWayDistance") === "" ? null : Number(valueOf("oneWayDistance")),
         viaRoute: nullableText("viaRoute"),
@@ -181,17 +179,17 @@ async function submitIndent(event) {
         indentForm.reset();
         document.getElementById("vehicleQuantity").value = "1";
         await loadIndents();
-        showMessage(`Indent log registered successfully. Log reference: ${created.indentId}. Status: ${created.status || "Pending with Clerk"}.`, "success");
+        showMessage(`Demand registered successfully. Log reference: ${created.indentId}. Status: ${created.status || "Pending with Clerk"}.`, "success");
         window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (error) {
-        showMessage(error.message || "Unable to register the indent log.", "error");
+        showMessage(error.message || "Unable to register the demand.", "error");
     } finally {
         setSaving(false);
     }
 }
 
 async function loadIndents() {
-    tableBody.innerHTML = '<tr><td colspan="7" class="table-state">Loading indent logs...</td></tr>';
+    tableBody.innerHTML = '<tr><td colspan="7" class="table-state">Loading demands...</td></tr>';
     recordSummary.textContent = "Loading...";
 
     try {
@@ -201,7 +199,7 @@ async function loadIndents() {
 
         const indents = await response.json();
         if (!Array.isArray(indents) || indents.length === 0) {
-            tableBody.innerHTML = '<tr><td colspan="7" class="table-state">No indent logs registered yet.</td></tr>';
+            tableBody.innerHTML = '<tr><td colspan="7" class="table-state">No demands registered yet.</td></tr>';
             recordSummary.textContent = "Showing 0 records";
             return;
         }
@@ -219,7 +217,7 @@ async function loadIndents() {
         `).join("");
         recordSummary.textContent = `Showing ${indents.length} record${indents.length === 1 ? "" : "s"}`;
     } catch (error) {
-        tableBody.innerHTML = `<tr><td colspan="7" class="table-state">${escapeHtml(error.message || "Unable to load indent logs.")}</td></tr>`;
+        tableBody.innerHTML = `<tr><td colspan="7" class="table-state">${escapeHtml(error.message || "Unable to load demands.")}</td></tr>`;
         recordSummary.textContent = "Unable to load records";
     }
 }
@@ -269,7 +267,7 @@ function clearMessage() {
 
 function setSaving(isSaving) {
     saveButton.disabled = isSaving;
-    saveButton.textContent = isSaving ? "Registering..." : "Register Indent Log";
+    saveButton.textContent = isSaving ? "Registering..." : "Register Demand";
 }
 
 function formatDateTime(value) {

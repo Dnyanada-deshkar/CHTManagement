@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Indent Log Registration - CHT Management</title>
+    <title>Demand Registration - CHT Management</title>
     <link rel="stylesheet" href="/css/master.css">
     <link rel="stylesheet" href="/css/indent-registration.css">
     <link rel="stylesheet" href="/css/shared-sidebar.css">
@@ -35,7 +35,7 @@
                 </a>
                 <div class="nav-section-title">TRANSPORT</div>
                 <a href="/pages/indent-registration.html" class="nav-item active" aria-current="page">
-                    <span class="nav-icon">▤</span><span>Indent Log Registration</span>
+                    <span class="nav-icon">▤</span><span>Demand Registration</span>
                 </a>
             </nav>
 
@@ -62,8 +62,8 @@
             <section class="page-content">
                 <div class="page-heading indent-page-heading">
                     <div>
-                        <div class="breadcrumb">Transport <span>/</span> Indent Log Registration</div>
-                        <h1>Indent Log Registration Form</h1>
+                        <div class="breadcrumb">Transport <span>/</span> Demand Registration</div>
+                        <h1>Demand Registration Form</h1>
                         <p>Record the details from the signed Transport Indent and Order Form.</p>
                     </div>
                 </div>
@@ -89,12 +89,9 @@
                                 <label for="userDetails">2. Details of User <span class="required-mark">*</span></label>
                                 <textarea id="userDetails" name="userDetails" rows="2" required></textarea>
                             </div>
+
                             <div class="indent-field">
-                                <label for="indentNumber">3. Indent Number <span class="required-mark">*</span></label>
-                                <input id="indentNumber" name="indentNumber" type="text" maxlength="100" required autocomplete="off">
-                            </div>
-                            <div class="indent-field">
-                                <label for="indentDate">Date of indent <span class="required-mark">*</span></label>
+                                <label for="indentDate">3. Date of Demand <span class="required-mark">*</span></label>
                                 <input id="indentDate" name="indentDate" type="date" required>
                             </div>
                             <div class="indent-field">
@@ -121,10 +118,7 @@
                                 <label for="typeOfLoad">Type of load <span class="required-mark">*</span></label>
                                 <input id="typeOfLoad" name="typeOfLoad" type="text" maxlength="250" required autocomplete="off" placeholder="Describe the stores / personnel / load type">
                             </div>
-                            <div class="indent-field">
-                                <label for="durationOfEmployment">7. Duration of employment (hours/days) <span class="required-mark">*</span></label>
-                                <input id="durationOfEmployment" name="durationOfEmployment" type="text" required placeholder="e.g. 6 hours / 2 days">
-                            </div>
+
                             <div class="indent-field">
                                 <label for="destination">8. Destination</label>
                                 <input id="destination" name="destination" type="text" maxlength="250">
@@ -187,10 +181,10 @@
                     
 
                     <div class="indent-form-footer">
-                        <p><span class="required-mark">*</span> Required to register a completed indent. A successful registration will be placed in the Clerk queue.</p>
+                        <p><span class="required-mark">*</span> Required to register a completed demand. A successful registration will be placed in the Clerk queue.</p>
                         <div class="indent-form-actions">
                             <button type="reset" class="secondary-button" id="resetFormButton">Reset form</button>
-                            <button type="submit" class="primary-button" id="saveIndentButton">Register Indent Log</button>
+                            <button type="submit" class="primary-button" id="saveIndentButton">Register Demand</button>
                         </div>
                     </div>
                 </form>
@@ -199,7 +193,7 @@
                     <div class="indent-section-heading indent-register-heading">
                         <div>
                             <span class="indent-kicker">LOG REGISTER</span>
-                            <h2>Submitted Indent Logs</h2>
+                            <h2>Submitted Demands</h2>
                             <p>New records are shown with their current workflow status.</p>
                         </div>
                         <button type="button" class="secondary-button" id="refreshIndentsButton">Refresh list</button>
@@ -218,7 +212,7 @@
                                 </tr>
                             </thead>
                             <tbody id="indentTableBody">
-                                <tr><td colspan="7" class="table-state">Loading indent logs...</td></tr>
+                                <tr><td colspan="7" class="table-state">Loading demands...</td></tr>
                             </tbody>
                         </table>
                     </div>
