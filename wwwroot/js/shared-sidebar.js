@@ -23,6 +23,7 @@
             <a class="nav-link nav-item" href="/pages/vehicle-master.html"><span class="nav-icon" aria-hidden="true">▣</span><span>Vehicle Master</span></a>
             <a class="nav-link nav-item" href="/pages/rate-master.html"><span class="nav-icon" aria-hidden="true">₹</span><span>Rate Master</span></a>
             <a class="nav-link nav-item" href="/pages/vendor-master.html"><span class="nav-icon" aria-hidden="true">▤</span><span>Vendor Master</span></a>
+            <a class="nav-link nav-item" data-role="CHT-CIO" href="/pages/clerk-master.html"><span class="nav-icon" aria-hidden="true">▤</span><span>Clerk Master</span></a>
 
             <div class="nav-caption nav-section-title">WORKFLOW</div>
             <a class="nav-link nav-item" href="/pages/indent-registration.html"><span class="nav-icon" aria-hidden="true">＋</span><span>Indent Registration</span></a>

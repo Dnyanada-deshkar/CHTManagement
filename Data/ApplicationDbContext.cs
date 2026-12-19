@@ -24,6 +24,7 @@ namespace CHTManagement.Data
 
         public DbSet<ContractRate> ContractRates { get; set; }
         public DbSet<Vendor> Vendors { get; set; }
+        public DbSet<Clerk> Clerks { get; set; }
 
 
         public DbSet<VendorAssignment> VendorAssignments { get; set; }
@@ -37,6 +38,9 @@ namespace CHTManagement.Data
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+
+            modelBuilder.Entity<Clerk>().HasIndex(x => x.ClerkCode).IsUnique();
+            modelBuilder.Entity<Clerk>().HasIndex(x => x.Email).IsUnique();
 
             modelBuilder.Entity<Location>()
                 .HasIndex(x => x.LocationCode)

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#17231a">
+    <title>Clerk Master - CHT Management</title>
+    <link rel="stylesheet" href="/css/master.css">
+    <link rel="stylesheet" href="/css/rate-vendor-master.css">
+
+    <link rel="stylesheet" href="/css/shared-sidebar.css">
+</head>
+<body>
+<div class="app-shell">
+
+        <aside class="sidebar">
+            <div class="sidebar-brand">
+                <div class="sidebar-emblem" aria-hidden="true"><span></span><span></span><i></i></div>
+                <div class="brand-text"><strong>LEH 503 ASC BN</strong><span>CHT Management System</span></div>
+            </div>
+            <nav class="sidebar-nav" aria-label="Main navigation">
+                <a href="/pages/dashboard.html" class="nav-item"><span class="nav-icon">⌂</span><span>Dashboard</span></a>
+                <div class="nav-section-title">MASTERS</div>
+                <a href="/pages/location-type-master.html" class="nav-item"><span class="nav-icon">▦</span><span>Location Type Master</span></a>
+                <a href="/pages/location-master.html" class="nav-item"><span class="nav-icon">⌖</span><span>Location Master</span></a>
+                <a href="/pages/vehicle-master.html" class="nav-item"><span class="nav-icon">▣</span><span>Vehicle Master</span></a>
+                <a href="/pages/rate-master.html" class="nav-item "><span class="nav-icon">₹</span><span>Rate Master</span></a>
+                <a href="/pages/clerk-master.html" class="nav-item active"><span class="nav-icon">▤</span><span>Clerk Master</span></a>
+                <div class="nav-section-title">TRANSPORT WORKFLOW</div>
+                <a href="/pages/indent-registration.html" class="nav-item"><span class="nav-icon">▤</span><span>Indent Log Registration</span></a>
+                <a href="/pages/clerk-approval.html" class="nav-item"><span class="nav-icon">✓</span><span>Clerk Approval</span></a>
+                <a href="/pages/cio-approval.html" class="nav-item"><span class="nav-icon">✓</span><span>CIO Approval</span></a>
+            </nav>
+            <div class="sidebar-footer"><span>CHT MANAGEMENT</span><small>Internal Operations</small></div>
+        </aside>
+    <main class="main-area">
+        <header class="topbar">
+            <button type="button" class="menu-button" id="menuButton" aria-label="Toggle navigation">☰</button>
+            <div class="topbar-right">
+                <div class="user-profile">
+                    <div class="user-avatar"><span id="userInitial">U</span></div>
+                    <div class="user-info"><strong id="headerUsername">User</strong><span id="headerRole">-</span></div>
+                </div>
+                <button type="button" id="logoutButton" class="logout-button">Logout</button>
+            </div>
+        </header>
+        <section class="page-content">
+            <div class="page-heading">
+                <div>
+                    <div class="breadcrumb">Masters <span>/</span> Clerk Master</div>
+                    <h1>Clerk Master</h1>
+                    
+                </div>
+                <button type="button" class="primary-button" id="addButton"><span class="button-plus">+</span> Add Clerk</button>
+            </div>
+            <div class="rv-message" id="pageMessage" role="status" aria-live="polite"></div>
+            <section class="content-card">
+                <div class="card-toolbar">
+                    <div class="search-box"><span class="search-icon">⌕</span><input type="search" id="searchInput" placeholder="Search clerk master..." autocomplete="off"></div>
+                    <select id="statusFilter" aria-label="Filter by status"><option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
+                </div>
+                <div class="table-wrapper">
+                    <table class="rv-table">
+                        <thead><tr><th>#</th><th>Clerk ID</th><th>Clerk Name</th><th>Phone Number</th><th>Email</th><th>Signature</th><th>Status</th><th class="action-column">Action</th></tr></thead>
+                        <tbody id="tableBody"><tr><td colspan="10" class="table-state">Loading records...</td></tr></tbody>
+                    </table>
+                </div>
+                <div class="table-footer"><span id="recordSummary">Loading...</span></div>
+            </section>
+        </section>
+    </main>
+</div>
+
+<div class="modal-backdrop" id="editModal" hidden>
+  <div class="modal rv-modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-header"><div><span class="modal-kicker">MASTER MANAGEMENT</span><h2 id="modalTitle">Add Clerk</h2></div><button type="button" class="modal-close" id="closeModalButton" aria-label="Close">×</button></div>
+    <form id="editForm" class="master-form">
+      <input type="hidden" id="clerkId">
+      <div class="rv-form-grid">
+        <div class="form-group"><label for="clerkCode">Clerk ID *</label><input id="clerkCode" maxlength="50" autocomplete="off" required></div>
+        <div class="form-group"><label for="clerkName">Clerk Name *</label><input id="clerkName" maxlength="150" autocomplete="organization" required></div>
+        <div class="form-group"><label for="contactNumber">Phone Number *</label><input id="contactNumber" maxlength="16" pattern="[+]?[0-9]{10,15}" autocomplete="tel" required></div>
+        <div class="form-group rv-full-width"><label for="email">Email *</label><input id="email" type="email" maxlength="254" autocomplete="email" required></div>
+        <div class="form-group rv-full-width"><label for="signature">E-signature (PNG/JPEG, max 1 MB)</label><input id="signature" type="file" accept="image/png,image/jpeg"><small id="signatureHelp">Required for new clerks.</small></div>
+        <div class="form-group status-group"><label>Status</label><label class="switch-row"><input type="checkbox" id="isActive" checked><span class="switch"></span><span id="statusText">Active</span></label></div>
+      </div>
+      <p class="rv-form-help">Uploaded signature images are not cryptographic digital signatures. Only CIO accounts can manage clerk records.</p>
+      <div class="form-message" id="formMessage" role="alert" aria-live="polite"></div>
+      <div class="modal-actions"><button type="button" class="secondary-button" id="cancelButton">Cancel</button><button type="submit" class="primary-button" id="saveButton">Save Clerk</button></div>
+    </form>
+  </div>
+</div>
+
+<script src="/js/clerk-master.js"></script>
+
+    <script src="/js/shared-sidebar.js"></script>
+</body>
+</html>
